@@ -71,6 +71,12 @@ public final class ProximityGate {
         return hasSpeed && metresPerSecond>3.5f && accuracyMetres<=rearmMetres;
     }
     /**
+     * A reading shows where you left the car only if taken this long after you last moved faster than walking: the beacon
+     * is at full strength all the way while you drive (seen 29 Nov: a reading at 42 km/h, 548 m short of the parking
+     * spot, made the app think someone else drove the car off, so it wasn't locked). Times are elapsed milliseconds.
+     */
+    public static boolean takenStopped(long readingAt,long lastFastAt) { return readingAt-lastFastAt>=15_000; }
+    /**
      * After the beacon went: BYD's position for the car must be within this distance (plus that reading's accuracy) of
      * where your phone was when the beacon was last at full strength, i.e. where you left the car. Farther, it was driven
      * off after you parted, e.g. your wife after dropping you off.

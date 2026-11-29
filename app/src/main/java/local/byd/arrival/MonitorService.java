@@ -42,7 +42,7 @@ public final class MonitorService extends Service {
      * confirmed departure, by Bluetooth or distance, runs it and clears this. Saved, so a restart doesn't run it twice.
      */
     private boolean walkAwayPending;
-    /** An accurate, fresh phone reading taken while a beacon was at its strength: where you were with the car. */
+    /** An accurate, fresh phone reading taken while stopped, with a beacon at its strength: where you were with the car. */
     private Location atCarFix;
     /** When a beacon was last at its strength (wall clock), and when the last beacon departure check started (elapsed). */
     private long lastStrongAt, beaconCheckAt;
@@ -238,7 +238,8 @@ public final class MonitorService extends Service {
         // you moved between readings counts too.
         boolean reportedFast=ProximityGate.movingFast(fix.hasSpeed(),fix.getSpeed(),fix.getAccuracy(),rearmMetres);
         boolean moving=reportedFast || movedFast(fix);
-        if(moving) { lastFastAt=SystemClock.elapsedRealtime(); onTrip=true; }
+        // Where you were with the car before driving on isn't where you'll leave it.
+        if(moving) { lastFastAt=SystemClock.elapsedRealtime(); onTrip=true; atCarFix=null; }
         // A reading delivered more than 30 s late can't start or arm anything. It's shown with its own time, so it looks stale.
         ProximityGate.Event event=late?ProximityGate.Event.NONE
             :proximity.observe(metres,fix.getAccuracy(),cooldownPassed() && !onTrustedWifi() && !moving
@@ -693,13 +694,17 @@ public final class MonitorService extends Service {
     }
     /** Saves whether the Bluetooth trigger is armed, so a restart keeps it, like the distance trigger's. */
     private void saveBeaconArmed() { AppRuntime.prefs(this).edit().putBoolean("beaconArmed",beaconGate.armed()).commit(); }
-    /** A beacon at its strength: you're at the car. Keeps the phone's reading if it's fresh and accurate enough to say where. */
+    /**
+     * A beacon at its strength: you're at the car. Keeps the phone's reading if it's fresh, accurate enough to say where,
+     * and taken after you stopped.
+     */
     private void atCar() {
         lastStrongAt=System.currentTimeMillis();
         Location you=lastFix;
         if(you==null) return;
         long age=(SystemClock.elapsedRealtimeNanos()-you.getElapsedRealtimeNanos())/1_000_000;
-        if(age<=30_000 && you.getAccuracy()<=rearmMetres) atCarFix=you;
+        if(age<=30_000 && you.getAccuracy()<=rearmMetres
+            && ProximityGate.takenStopped(you.getElapsedRealtimeNanos()/1_000_000,lastFastAt)) atCarFix=you;
     }
     /** Permission was checked in startBeacons; Android ends the app if it is revoked. */
     @android.annotation.SuppressLint("MissingPermission")

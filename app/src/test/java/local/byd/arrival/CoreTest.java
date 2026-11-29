@@ -202,6 +202,8 @@ public class CoreTest {
         check(!ProximityGate.beyondBeacon(1100, 300), "a rough reading that could be within 1 km keeps Bluetooth listening");
         check(ProximityGate.leftWhereYouWere(40, 8) && ProximityGate.leftWhereYouWere(55, 10), "car still where you were with it, within GPS error: you walked away");
         check(!ProximityGate.leftWhereYouWere(300, 10), "car 300 m from where you parted: someone drove it off, nothing is sent");
+        check(!ProximityGate.takenStopped(100_000, 100_000) && !ProximityGate.takenStopped(114_000, 100_000), "a reading taken while driving, or just after, isn't where you left the car");
+        check(ProximityGate.takenStopped(115_000, 100_000) && ProximityGate.takenStopped(5_000, -60_000), "a reading taken once stopped, or before any driving, is");
         check(Report.validUrl("https://hooks.example.com/abc?token=1") && !Report.validUrl("http://hooks.example.com/abc")
             && !Report.validUrl("hooks.example.com") && !Report.validUrl("https://") && !Report.validUrl(""), "a report webhook must be https with a host");
         Map<String, Object> prefsSaved = new HashMap<>();
