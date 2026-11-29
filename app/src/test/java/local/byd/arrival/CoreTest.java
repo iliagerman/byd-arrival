@@ -291,6 +291,17 @@ public class CoreTest {
         check(!Routine.retryable(new java.net.SocketTimeoutException(), true), "a timeout after commands started is never retried: the car may have acted");
         check(!Routine.retryable(new java.io.IOException("BYD API rejected request (code 5011); no retry"), false),
             "a refusal from BYD, such as a wrong PIN, is never retried");
+        // A failed car check is tried again, so its status mustn't also say there's no retry (seen 27 Nov).
+        String[][] failedChecks = {
+            {"Network timeout. Result may be unknown; check car. No retry.", "Network timeout."},
+            {"Action failed (UnknownHostException). No retry. Check settings and car.", "Action failed (UnknownHostException)."},
+            {"BYD API rejected request (code 6002); no retry", "BYD API rejected request (code 6002)."},
+            {"BYD has no position for the car right now. Start monitoring again in a minute.", "BYD has no position for the car right now."},
+            {"BYD GPS not reported by car", "BYD GPS not reported by car."}};
+        for (String[] each : failedChecks) {
+            String status = Routine.carCheckFailed(each[0]);
+            check(status.equals("Couldn't check where the car is: " + each[1] + " Trying again in a minute."), "car check status: " + status);
+        }
         ProximityGate passing = new ProximityGate(15, 30, true);
         check(passing.observe(80, 5, true) == NONE, "armed and never near the car: no car checks");
         check(Math.abs(ProximityGate.metres(32.0, 34.0, 32.0001, 34.0) - 11.12) < 0.05, "0.0001 degrees latitude is about 11 m");

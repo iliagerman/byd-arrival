@@ -17,6 +17,18 @@ public final class Routine {
         return !commandsStarted && (error instanceof java.net.SocketTimeoutException || error instanceof java.net.ConnectException
             || error instanceof java.net.UnknownHostException || error instanceof java.net.NoRouteToHostException);
     }
+    /**
+     * The status after a failed car check; the error is AppRuntime.safeError's text. That text is written for commands,
+     * which are never retried. A check only reads the position and is tried again, so that advice is left out.
+     */
+    public static String carCheckFailed(String error) {
+        String cause = error.replace(" Result may be unknown; check car. No retry.", "")
+            .replace(" No retry. Check settings and car.", "")
+            .replace(" Start monitoring again in a minute.", "")
+            .replace("; no retry", "");
+        if (!cause.endsWith(".")) cause += ".";
+        return "Couldn't check where the car is: " + cause + " Trying again in a minute.";
+    }
     /** Sends every command even if one fails, and returns the failures (empty when all succeeded). Still never retries. */
     public static Map<String, Exception> runAll(List<String> commands, Sender sender) {
         Map<String, Exception> failed = new LinkedHashMap<>();

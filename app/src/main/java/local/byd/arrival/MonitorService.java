@@ -409,7 +409,7 @@ public final class MonitorService extends Service {
                 AppRuntime.clearSession();
                 handler.post(()-> {
                     checking=false; lastCheck=SystemClock.elapsedRealtime();
-                    AppRuntime.note(this,"Couldn't check where the car is: "+AppRuntime.safeError(error)+" Trying again in a minute.");
+                    AppRuntime.note(this,Routine.carCheckFailed(AppRuntime.safeError(error)));
                     if(followOnly) onTrip=true; // the trip-end check failed: try it again
                 });
             }
