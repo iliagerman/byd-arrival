@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** In-memory HTTPS fixture. Uses synthetic credentials; never contacts BYD. */
 public final class ApiTest {
     static Bangcle cipher;
-    static int triggers,polls,checks,logins,sessionEnds,busy,statusReads,idleReads;
+    static int triggers,polls,checks,logins,sessionEnds,busy,statusReads,idleReads,liveReads,staleReads;
     static boolean reject;
     static final String USER="fixture@example.invalid", PASS="synthetic-password", PIN="123456";
     static void check(boolean ok,String text) { checks++;if(!ok)throw new AssertionError(text); }
@@ -71,6 +71,11 @@ public final class ApiTest {
         check(statusReads==2 && running.getInt("windPosition")==7,"the status is read again until the car reports a fan speed, which may differ from the one sent");
         idleReads=99; statusReads=0;
         check(api.runningClimate("SYNTHETICVIN")==null && statusReads==3,"a car that never reports a fan speed is read 3 times, then given up on");
+        staleReads=2; liveReads=0;
+        JSONObject live=api.currentRealtime("SYNTHETICVIN");
+        check(liveReads==3 && BydApi.switchedOn(live),"an old cached report (car off) is passed over for the current one (car on)");
+        staleReads=99; liveReads=0;
+        check(api.currentRealtime("SYNTHETICVIN")==null && liveReads==4,"with only old reports, after 3 more polls nothing is claimed about the car");
         System.out.println("PASS: "+checks+" API fixture checks");
     }
     static final class Fixture extends HttpURLConnection {
@@ -98,6 +103,14 @@ public final class ApiTest {
                     if(sessionEnds>0) { sessionEnds--; return response(new JSONObject().put("code","1005")); }
                     JSONObject inner=new JSONObject(Crypto.decrypt(outer.getString("encryData"),key));
                     if(endpoint.endsWith("getAllListByUserId")) payload=new JSONArray().put(new JSONObject().put("vin","SYNTHETICVIN"));
+                    else if(endpoint.contains("vehicleRealTime")) {
+                        check(endpoint.endsWith(liveReads==0?"vehicleRealTimeRequest":"vehicleRealTimeResult"),"asked once, then polled");
+                        check(liveReads==0 || inner.getString("requestSerial").equals("fixture-live"),"live data polls stay correlated");
+                        liveReads++;
+                        boolean stale=staleReads-->0;
+                        payload=new JSONObject().put("requestSerial","fixture-live").put("powerGear",stale?1:3)
+                            .put("time",System.currentTimeMillis()/1000-(stale?1800:2));
+                    }
                     else if(endpoint.endsWith("getStatusNow")) {
                         // Field names as the owner's Atto 3 reported them (29 Nov); windPosition is 0 while the A/C is off.
                         statusReads++;

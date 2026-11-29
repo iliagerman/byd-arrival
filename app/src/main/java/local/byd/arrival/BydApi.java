@@ -154,6 +154,29 @@ public final class BydApi {
         if(!realtimeReady(data)) throw new IOException("BYD live data not reported by car");
         return data;
     }
+    /**
+     * Read-only: live data the car reported within the last minute, or null if BYD only has an older report after 3 more
+     * polls. realtime() accepts any report, which can be from before you switched the car on or off.
+     */
+    public JSONObject currentRealtime(String vin) throws Exception {
+        Map<String,String> ask=base(vin); ask.put("energyType","0"); ask.put("tboxVersion","3");
+        JSONObject data=(JSONObject)request("/vehicleInfo/vehicle/vehicleRealTimeRequest",ask);
+        String serial=data.optString("requestSerial");
+        for(int attempt=0;attempt<3 && !reportedNow(data,System.currentTimeMillis()/1000);attempt++) {
+            Thread.sleep(statusWaitMs/2);
+            Map<String,String> poll=base(vin); poll.put("energyType","0"); poll.put("tboxVersion","3");
+            poll.put("requestSerial",serial);
+            data=(JSONObject)request("/vehicleInfo/vehicle/vehicleRealTimeResult",poll);
+        }
+        return reportedNow(data,System.currentTimeMillis()/1000)?data:null;
+    }
+    /** From live data: "time", the report time in seconds, is within a minute of now. */
+    static boolean reportedNow(JSONObject data,long nowSeconds) { return Math.abs(nowSeconds-data.optLong("time",0))<=60; }
+    /**
+     * From live data: the car is switched on (powerGear 2 starting or 3 on, per pyBYD; 1 is off), by you or by a remote
+     * A/C start.
+     */
+    static boolean switchedOn(JSONObject data) { int gear=data.optInt("powerGear",-1); return gear==2 || gear==3; }
     /** pyBYD's rule: the answer holds data once it has a report time or a range. */
     static boolean realtimeReady(JSONObject data) { return data.optLong("time",0)>0 || data.optDouble("enduranceMileage",0)>0; }
     /**

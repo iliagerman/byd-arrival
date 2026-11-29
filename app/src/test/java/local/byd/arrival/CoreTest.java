@@ -194,6 +194,11 @@ public class CoreTest {
         check(counted.samples() == 1, "a gap over 10 s starts the count again");
         counted.observe(16_000, -1, true);
         check(counted.samples() == 0, "a weak sighting resets the count");
+        org.json.JSONObject on = new org.json.JSONObject().put("powerGear", 3).put("time", 1_000_000);
+        check(BydApi.switchedOn(on) && BydApi.switchedOn(new org.json.JSONObject().put("powerGear", 2)), "powerGear 3 or 2 (starting): the car is on");
+        check(!BydApi.switchedOn(new org.json.JSONObject().put("powerGear", 1)) && !BydApi.switchedOn(new org.json.JSONObject()), "powerGear 1 or not reported: not known to be on");
+        check(BydApi.reportedNow(on, 1_000_060) && !BydApi.reportedNow(on, 1_000_061), "a report over a minute old says nothing about now");
+        check(!BydApi.reportedNow(new org.json.JSONObject().put("time", 1_000_000_000L), 1_000_000), "a time in another unit is not taken as current");
         try { BydApi.climateParams(16, 17, 3, 30); throw new AssertionError("below car range must fail"); }
         catch (IllegalArgumentException expected) { check(true, "temperature outside the car range is rejected"); }
         java.util.Map<String, Object> seat = BydApi.seatParams("1", 1, 3);

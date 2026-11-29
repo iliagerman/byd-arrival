@@ -243,7 +243,11 @@ final class AppRuntime {
                 List<Actions.Custom> customs=customs(c);
                 List<String> notes=new ArrayList<>();
                 commandsStarted=true;
-                Routine.run(Actions.expand(actions,customs),step->runStep(c,client,vin,step,notes));
+                // automation: this is an arrival, which leaves the A/C of a car that's already on alone.
+                Routine.run(Actions.expand(actions,customs),step-> {
+                    if(automation && (step.equals("START") || step.equals("OPENAIR")) && alreadyOn(c,client,vin,notes)) return;
+                    runStep(c,client,vin,step,notes);
+                });
                 prefs(c).edit().putString("lastResult","ok").apply();
                 refreshBattery(c,()->{}); // the car is awake now, so its battery level is current
                 status(c,"Done: "+Actions.labels(actions,customs)+(notes.isEmpty()?"":" ("+String.join(", ",notes)+")")+". Confirmed by BYD.");
@@ -274,6 +278,24 @@ final class AppRuntime {
         log(c,"recent action: "+trigger+" · "+Actions.labels(actions,customs(c))+" · "+outcome+" · "+result);
     }
     static List<History.Entry> history(Context c) { return History.parse(prefs(c).getString("history","[]")); }
+    /**
+     * Read before an arrival starts the A/C, so it doesn't replace the settings of a car you already switched on. Only a
+     * current report saying "on" skips the start; without one the A/C starts as usual, and the log says why.
+     */
+    private static boolean alreadyOn(Context c,BydApi client,String vin,List<String> notes) {
+        status(c,"Checking whether the car is already on…");
+        try {
+            org.json.JSONObject live=client.currentRealtime(vin);
+            if(live==null) { log(c,"before A/C: no live data from the last minute, starting as usual"); return false; }
+            log(c,"before A/C: powerGear "+live.optInt("powerGear",-1)+", reported "+(System.currentTimeMillis()/1000-live.optLong("time"))+" s ago");
+            if(!BydApi.switchedOn(live)) return false;
+            notes.add("car already on: A/C and seats left as they are");
+            return true;
+        } catch(Exception error) {
+            log(c,"before A/C: couldn't read whether the car is on, starting as usual: "+safeError(error));
+            return false;
+        }
+    }
     private static void runStep(Context c,BydApi client,String vin,String step,List<String> notes) throws Exception {
         switch(step) {
             case "START": smartStart(c,client,vin,notes); return;
