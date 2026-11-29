@@ -16,3 +16,7 @@ javac -nowarn -cp "$jar" -d "$out" \
   "$tests/CoreTest.java" "$tests/ApiTest.java" tools/*.java
 java -cp "$jar:$out" local.byd.arrival.CoreTest "$tables" tools/cipher-vectors.txt
 java -cp "$jar:$out" local.byd.arrival.ApiTest "$tables"
+# The arrival through the real AppRuntime, with just enough of Android stubbed in tools/arrival-flow/stubs.
+rm -rf "$out-arrival" && mkdir -p "$out-arrival"
+javac -nowarn -cp "$jar:$out" -d "$out-arrival" "$src/AppRuntime.java" $(find tools/arrival-flow -name '*.java')
+java -Djava.io.tmpdir="$out-arrival" -cp "$jar:$out-arrival:$out" local.byd.arrival.ArrivalFlowTest "$tables"
