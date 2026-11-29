@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** In-memory HTTPS fixture. Uses synthetic credentials; never contacts BYD. */
 public final class ApiTest {
     static Bangcle cipher;
-    static int triggers,polls,checks,logins,sessionEnds,busy;
+    static int triggers,polls,checks,logins,sessionEnds,busy,statusReads,idleReads;
     static boolean reject;
     static final String USER="fixture@example.invalid", PASS="synthetic-password", PIN="123456";
     static void check(boolean ok,String text) { checks++;if(!ok)throw new AssertionError(text); }
@@ -36,8 +36,11 @@ public final class ApiTest {
         check(endedCode[0].equals("1005"),"an ended session is reported, so the log shows when another device signed in");
         check(triggers==3,"the command BYD refused for the ended session is sent once more, once");
         BydApi.busyWaitMs=0; busy=2;
+        List<String> progress=new ArrayList<>(); api.onCommandProgress=progress::add;
         api.command("SYNTHETICVIN","OPENAIR",BydApi.climateParams(21,17,5,30));
         check(triggers==6,"a car still busy with the last command (6024) is asked again until it accepts, as in pyBYD");
+        check(progress.size()==3 && progress.get(0).equals("OPENAIR: car busy (6024), try 1 of 3") && progress.get(1).endsWith("try 2 of 3")
+            && progress.get(2).matches("OPENAIR confirmed after \\d+ ms, 1 result checks"),"busy refusals and the time to confirm are reported: "+progress);
         busy=3;
         try { api.command("SYNTHETICVIN","OPENAIR",BydApi.climateParams(21,17,5,30));throw new AssertionError("must give up"); }
         catch(IOException expected) { check(triggers==9 && expected.getMessage().contains("6024"),"gives up after 3 tries and says the car is busy"); }
@@ -63,6 +66,11 @@ public final class ApiTest {
         asked[0]=0;
         try { BydApi.firstPosition(()-> { asked[0]++; return none; },4,0); throw new AssertionError("must give up"); }
         catch(IOException expected) { check(asked[0]==4,"gives up after 4 tries with no position"); }
+        BydApi.statusWaitMs=0; idleReads=1; statusReads=0;
+        JSONObject running=api.runningClimate("SYNTHETICVIN");
+        check(statusReads==2 && running.getInt("windPosition")==7,"the status is read again until the car reports a fan speed, which may differ from the one sent");
+        idleReads=99; statusReads=0;
+        check(api.runningClimate("SYNTHETICVIN")==null && statusReads==3,"a car that never reports a fan speed is read 3 times, then given up on");
         System.out.println("PASS: "+checks+" API fixture checks");
     }
     static final class Fixture extends HttpURLConnection {
@@ -90,6 +98,13 @@ public final class ApiTest {
                     if(sessionEnds>0) { sessionEnds--; return response(new JSONObject().put("code","1005")); }
                     JSONObject inner=new JSONObject(Crypto.decrypt(outer.getString("encryData"),key));
                     if(endpoint.endsWith("getAllListByUserId")) payload=new JSONArray().put(new JSONObject().put("vin","SYNTHETICVIN"));
+                    else if(endpoint.endsWith("getStatusNow")) {
+                        // Field names as the owner's Atto 3 reported them (29 Nov); windPosition is 0 while the A/C is off.
+                        statusReads++;
+                        boolean idle=idleReads-->0;
+                        payload=new JSONObject().put("statusNow",new JSONObject().put("windPosition",idle?0:7)
+                            .put("mainSettingTempNew",17.0).put("airConditioningMode",1).put("status",idle?2:1));
+                    }
                     else {
                         check(inner.getString("commandPwd").equals(Crypto.md5(PIN)),"PIN hashed, not plaintext");
                         // Real BYD acknowledges a correct PIN with no respondData at all.
@@ -103,6 +118,7 @@ public final class ApiTest {
                             check(params.getInt("remoteMode")==4,"immediate mode required");
                             check(params.getInt("cycleMode")==2,"recirculation set");
                             check(!params.has("windMode") && params.getInt("windLevel")==5,"fan speed sent, no invented parameters");
+                            check(params.getInt("airConditioningMode")==2,"manual mode goes with a chosen fan speed");
                             check(params.getInt("mainSettingTemp")==5,"temperature converted using the car range");
                             check(params.getInt("timeSpan")==5,"30 minute duration");
                             payload=new JSONObject().put("requestSerial","fixture-request");

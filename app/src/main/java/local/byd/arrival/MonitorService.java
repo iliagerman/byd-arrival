@@ -677,7 +677,12 @@ public final class MonitorService extends Service {
         // Not held back while BYD confirms a GPS arrival: when the car is asleep that takes up to a minute (seen 26 Nov:
         // at the car, beacon at full strength, nothing for 38 s, then the unlock hit a car busy with those requests).
         boolean mayStart=cooldownPassed() && !onTrustedWifi() && SystemClock.elapsedRealtime()-lastFastAt>=15000;
-        if(!beaconGate.observe(SystemClock.elapsedRealtime()-started,rssi-beacon.threshold,mayStart)) return;
+        if(!beaconGate.observe(SystemClock.elapsedRealtime()-started,rssi-beacon.threshold,mayStart)) {
+            // Why a start is late: each strong sighting toward the three, so resets (weak, or over 10 s apart) show.
+            int strong=beaconGate.samples();
+            if(strong>0 && strong<=3) AppRuntime.log(this,"beacon "+beacon.label+" "+rssi+" dBm: strong "+strong+" of 3"+(mayStart?"":", start held back"));
+            return;
+        }
         saveBeaconArmed();
         if(verifying) {
             // Stops its waits between BYD requests, so the unlock doesn't queue behind them; its answer is ignored.

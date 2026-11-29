@@ -184,6 +184,16 @@ public class CoreTest {
         java.util.Map<String, Object> air = BydApi.climateParams(21, 17, 5, 30);
         check(air.get("mainSettingTemp").equals(5) && air.get("timeSpan").equals(5) && air.get("windLevel").equals(5), "21 °C on a 17–33 car is scale 5, 30 min, fan 5");
         check(!BydApi.climateParams(20, 17, 0, 10).containsKey("windLevel") && BydApi.climateParams(20, 17, 0, 10).get("timeSpan").equals(1), "fan 0 stays automatic; 10 min is code 1");
+        check(air.get("airConditioningMode").equals(2), "a chosen fan speed is sent in manual mode: in auto the car picks its own");
+        check(BydApi.climateParams(20, 17, 0, 10).get("airConditioningMode").equals(1), "no chosen fan speed leaves the A/C on auto");
+        ArrivalGate counted = new ArrivalGate(60_000);
+        counted.arm();
+        counted.observe(0, 0, true); counted.observe(4_000, 0, true);
+        check(counted.samples() == 2, "two strong sightings in a row are counted");
+        counted.observe(15_000, 0, true);
+        check(counted.samples() == 1, "a gap over 10 s starts the count again");
+        counted.observe(16_000, -1, true);
+        check(counted.samples() == 0, "a weak sighting resets the count");
         try { BydApi.climateParams(16, 17, 3, 30); throw new AssertionError("below car range must fail"); }
         catch (IllegalArgumentException expected) { check(true, "temperature outside the car range is rejected"); }
         java.util.Map<String, Object> seat = BydApi.seatParams("1", 1, 3);

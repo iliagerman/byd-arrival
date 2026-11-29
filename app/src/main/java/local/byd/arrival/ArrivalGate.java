@@ -15,6 +15,8 @@ public final class ArrivalGate {
     private boolean armed, atCar;
     public ArrivalGate(long absentMillis) { this.absentMillis = absentMillis; }
     public boolean armed() { return armed; }
+    /** Strong sightings in a row so far; three start the car. */
+    public int samples() { return samples; }
     /** The beacon has been out of range for absentMillis. */
     public boolean absent(long now) { return now - lastNearby >= absentMillis; }
     /** A sighting at full strength at or after time t: you were back at the car. */

@@ -213,19 +213,37 @@ public final class BydApi {
         inner.put("commandPwd",Crypto.md5(pin)); inner.put("functionType","remoteControl");
         request("/vehicle/vehicleswitch/verifyControlPassword",inner);
     }
+    /** The car's status lags a few seconds behind a command, so it's read this long after. Tests set it to 0. */
+    static long statusWaitMs=3000;
+    /**
+     * Read-only: the climate status once the car reports a fan speed (windPosition 1–7) after a start, read up to 3
+     * times; null if it never does. BYD confirming a command says nothing about the fan speed the car then used.
+     */
+    public JSONObject runningClimate(String vin) throws Exception {
+        for(int attempt=1;attempt<=3;attempt++) {
+            Thread.sleep(statusWaitMs);
+            JSONObject now=climate(vin);
+            if(now.optInt("windPosition",0)>0) return now;
+        }
+        return null;
+    }
+    /** Told of busy refusals and of how long each command took to be confirmed, so the log shows where time went. */
+    java.util.function.Consumer<String> onCommandProgress=text->{};
     /** Remote commands whose commandType strings are confirmed by public BYD clients (pyBYD, ioBroker). */
     static final Set<String> COMMANDS=Set.of("OPENDOOR","LOCKDOOR","OPENAIR","CLOSEAIR","OPENTRUNK","CLOSETRUNK",
         "FINDCAR","FLASHLIGHTNOWHISTLE","CLOSEWINDOW","VENTILATIONHEATING");
     /**
      * A/C start parameters. The car reports its own range (rangeMin..rangeMin+16 °C, 17–33 on the Atto 3),
-     * which maps onto BYD's 1–17 scale. fan 0 leaves the fan on automatic.
+     * which maps onto BYD's 1–17 scale. fan 0 leaves the fan on automatic. airConditioningMode is 1=auto, 2=manual
+     * (pyBYD's scale): in auto the car picks its own fan speed, so a chosen one is sent as manual (seen 29 Nov: fan 3
+     * sent with auto, and the car ran at maximum).
      */
     static LinkedHashMap<String,Object> climateParams(int celsius,int rangeMin,int fan,int minutes) {
         int scale=celsius-(rangeMin-1);
         if(scale<1 || scale>17) throw new IllegalArgumentException("The car accepts "+rangeMin+"–"+(rangeMin+16)+" °C, not "+celsius+" °C");
         if(minutes<10 || minutes>30 || minutes%5!=0) throw new IllegalArgumentException("Engine-on time must be 10–30 minutes in steps of 5");
         LinkedHashMap<String,Object> climate=new LinkedHashMap<>();
-        climate.put("airAccuracy",1); climate.put("airConditioningMode",1); climate.put("airSet",null);
+        climate.put("airAccuracy",1); climate.put("airConditioningMode",fan>0?2:1); climate.put("airSet",null);
         climate.put("copilotSettingTemp",scale); climate.put("mainSettingTemp",scale);
         climate.put("timeSpan",minutes/5-1); climate.put("cycleMode",2); climate.put("remoteMode",4);
         if(fan>0) climate.put("windLevel",fan);
@@ -257,8 +275,9 @@ public final class BydApi {
         Map<String,String> inner=base(vin);
         inner.put("commandPwd",Crypto.md5(pin)); inner.put("commandType",command);
         if (params!=null) inner.put("controlParamsMap",json(params));
+        long started=System.nanoTime();
         JSONObject accepted=trigger(inner);
-        if (finished(accepted)) return;
+        if (finished(accepted)) { confirmed(command,started,0); return; }
         String serial=accepted.optString("requestSerial");
         if (serial.isEmpty()) throw new IOException("Command result unknown (no request serial); check car before retrying");
         for(int attempt=0;attempt<20;attempt++) {
@@ -266,9 +285,12 @@ public final class BydApi {
             Map<String,String> poll=base(vin);
             poll.put("commandPwd",Crypto.md5(pin)); poll.put("commandType",command); poll.put("requestSerial",serial);
             if (inner.containsKey("controlParamsMap")) poll.put("controlParamsMap",inner.get("controlParamsMap"));
-            if (finished((JSONObject)request("/control/remoteControlResult",poll))) return;
+            if (finished((JSONObject)request("/control/remoteControlResult",poll))) { confirmed(command,started,attempt+1); return; }
         }
         throw new IOException("Command result unknown; check car before retrying");
+    }
+    private void confirmed(String command,long started,int resultChecks) {
+        onCommandProgress.accept(command+" confirmed after "+(System.nanoTime()-started)/1_000_000+" ms, "+resultChecks+" result checks");
     }
     /**
      * Sends the command. A car still busy with the previous one refuses it without acting (6024), so it's sent again
@@ -278,6 +300,7 @@ public final class BydApi {
         for(int attempt=1;;attempt++) {
             try { return (JSONObject)request("/control/remoteControl",inner); }
             catch(CarBusy busy) {
+                onCommandProgress.accept(inner.get("commandType")+": car busy (6024), try "+attempt+" of 3");
                 if(attempt==3) throw busy;
                 Thread.sleep(busyWaitMs);
                 renewed(inner);

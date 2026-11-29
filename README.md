@@ -108,7 +108,7 @@ Start car reads the cabin temperature, picks the matching range and starts the A
 A range includes its start and stops just before the next one starts: Mild covers 20 °C up to, but not including, 24 °C.
 
 - **Where each range starts:** set with **−** and **+**. The range below then ends there automatically, so there's one border to set per range and they can't overlap or leave a gap. Moving a border past the next one pushes that one along, keeping every range at least 1 °C wide.
-- **A/C and fan:** also set with **−** and **+**, within what the car accepts: A/C 17–33 °C on the Atto 3, fan 1–7. Values from older versions below 17 °C become 17 °C.
+- **A/C and fan:** also set with **−** and **+**, within what the car accepts: A/C 17–33 °C on the Atto 3, fan 1–7. Start car asks for manual A/C so the car uses your fan speed, then reads back what the car is running and adds it to Recent actions (for example `car reports fan 3 at 17 °C`). Values from older versions below 17 °C become 17 °C.
 - **Seat heat:** **Off**, **Low** or **High**, set separately for the driver and the passenger in each range, also with **−** and **+**. Off leaves that seat as it is. Settings from older versions, where seat heat was on or off, become High (what was sent) or Off.
 - **Engine-on time:** 10 to 30 minutes in steps of 5, default 30. It applies to **Start car** and **A/C on**.
 - **A/C on button:** its own temperature, also 17–33 °C, with the fan on automatic.

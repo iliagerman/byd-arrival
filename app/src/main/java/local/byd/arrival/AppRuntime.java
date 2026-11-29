@@ -95,6 +95,7 @@ final class AppRuntime {
                 api=new BydApi(stream.readAllBytes(),credentials.getString("username"),credentials.getString("password"),credentials.getString("pin"),
                     Regions.host(server(c)),country(c),TimeZone.getDefault().getID());
                 api.onSessionEnded=code->log(c,"BYD ended the session (code "+code+"), probably a sign-in on another device; signed in again");
+                api.onCommandProgress=text->log(c,text);
             }
         }
         return api;
@@ -318,6 +319,21 @@ final class AppRuntime {
         if(level.driverHeat!=ClimatePlan.OFF || level.passengerHeat!=ClimatePlan.OFF) {
             seatHeat(c,client,vin,climate,level.driverHeat,level.passengerHeat);
             notes.add("seat heat: driver "+ClimatePlan.HEAT[level.driverHeat].toLowerCase(Locale.ROOT)+", passenger "+ClimatePlan.HEAT[level.passengerHeat].toLowerCase(Locale.ROOT));
+        }
+        readBackClimate(c,client,vin,notes);
+    }
+    /** Adds what the car reports its A/C is doing. The start already succeeded, so a failed read is only noted. */
+    private static void readBackClimate(Context c,BydApi client,String vin,List<String> notes) {
+        status(c,"Checking what the car is running…");
+        try {
+            org.json.JSONObject now=client.runningClimate(vin);
+            if(now==null) { notes.add("the car didn't report its fan speed"); return; }
+            log(c,"A/C read back: windPosition "+now.optInt("windPosition",-1)+", mainSettingTempNew "+now.optDouble("mainSettingTempNew",-1)
+                +", airConditioningMode "+now.optInt("airConditioningMode",-1)+", status "+now.optInt("status",-1));
+            notes.add("car reports fan "+now.getInt("windPosition")+" at "+Math.round(now.getDouble("mainSettingTempNew"))+" °C");
+        } catch(Exception error) {
+            log(c,"A/C read back failed: "+safeError(error));
+            notes.add("couldn't read back the fan speed");
         }
     }
     /**
