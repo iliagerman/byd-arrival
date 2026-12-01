@@ -592,7 +592,10 @@ public final class MonitorService extends Service {
         }
         syncWifiPause();
     }
-    /** Minimum minutes between automatic starts, so passing the car again soon does not start it again. */
+    /**
+     * Minimum minutes between automatic starts, so passing the car again soon does not start it again. A confirmed
+     * walk-away action ends the wait (see AppRuntime.walkAwayRan).
+     */
     private boolean cooldownPassed() {
         android.content.SharedPreferences prefs=AppRuntime.prefs(this);
         long minutes=AppRuntime.cooldownMinutes(this);
@@ -744,7 +747,7 @@ public final class MonitorService extends Service {
     /** A failure here doesn't stop monitoring: the trigger is armed, so it can't repeat before your next arrival. */
     private void leave(String action,String trigger) {
         if(stopped) return;
-        AppRuntime.execute(this,List.of(action),trigger,false,true,()->{});
+        AppRuntime.execute(this,List.of(action),trigger,false,true,()->AppRuntime.walkAwayRan(this));
     }
     private void arrival(String trigger) {
         AppRuntime.execute(this,Actions.arrival(AppRuntime.arrivalAction(this),AppRuntime.customs(this)),trigger,true,true,()->{});

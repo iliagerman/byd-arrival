@@ -127,7 +127,7 @@ This unlocks and starts the car when your phone comes close to the parked car. I
 2. Set the distances and timing:
    - **Start the car when within:** default 15 m.
    - **Re-arm after getting further than:** default 20 m.
-   - **Minimum minutes between automatic starts:** default 5.
+   - **Minimum minutes between automatic starts:** default 5. Once the walk-away action is confirmed, the wait ends, so coming back starts the car at once.
    - **Check every:** default 5 seconds. How often the app measures your distance. Shorter reacts sooner but uses more battery. Android can deliver location readings less often than asked, especially indoors.
 3. Tap **Start monitoring**. The app reads the car's position, then follows your phone's location.
 4. Choose **When you walk away, run** (default: Close & lock), or Nothing to turn it off.
@@ -191,7 +191,7 @@ Android doesn't report every small signal change, and may report fewer while the
 
 ### Bluetooth beacons in the car
 
-A small beacon kept in the car is the first trigger: auto-start fires when a beacon's signal reaches its strength **or** when you're within the start distance, whichever comes first, and the other then counts as having fired too. Because the beacon is in the car, a strong signal proves the car is there, so unlike the start distance, BYD isn't asked first, which makes it quicker. If the start distance is still waiting for BYD to confirm the car is there (up to a minute while the car wakes), a strong beacon signal doesn't wait: that check is dropped and the car unlocks at once. Trusted Wi-Fi, the minimum time between starts and "never while driving" apply to it too.
+A small beacon kept in the car is the first trigger: auto-start fires when a beacon's signal reaches its strength **or** when you're within the start distance, whichever comes first, and the other then counts as having fired too. Because the beacon is in the car, a strong signal proves the car is there, so unlike the start distance, BYD isn't asked first, which makes it quicker. If the start distance is still waiting for BYD to confirm the car is there (up to a minute while the car wakes), a strong beacon signal doesn't wait: that check is dropped and the car unlocks at once. Trusted Wi-Fi, the minimum time between starts (ended early by a confirmed walk-away action) and "never while driving" apply to it too.
 
 Under Settings → **Bluetooth beacons in the car**:
 

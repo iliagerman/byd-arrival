@@ -24,6 +24,7 @@ public final class ArrivalFlowTest {
     static final List<String> trace=new ArrayList<>();
     static int firstGear, laterGear, firstAgeSeconds, liveReads;
     static long unlockSentAt, firstReportAt;
+    static boolean refuseLock;
 
     static void check(boolean ok,String text) { checks++; if(!ok) throw new AssertionError(text+"\n"+String.join("\n",trace)); }
 
@@ -59,7 +60,23 @@ public final class ArrivalFlowTest {
         check(firstReportAt<unlockSentAt && liveReads==1,"the cached report predates the unlock and is the only one read");
         check(missedOff.sent("A/C start")==0 && missedOff.sent("seat heat")==0,"v68 skips Start although the car is off");
 
+        check(!waitsAfterWalkAway(tables,false),"a confirmed walk-away action ends the wait between automatic starts");
+        check(waitsAfterWalkAway(tables,true),"a refused walk-away action leaves the wait in place");
+
         System.out.println("PASS: "+checks+" arrival flow checks");
+    }
+
+    /** Runs a walk-away Lock as MonitorService.leave does; true if the last automatic start is still remembered. */
+    static boolean waitsAfterWalkAway(File tables,boolean refused) throws Exception {
+        trace.clear(); refuseLock=refused;
+        AppRuntime.clearSession();
+        Phone phone=new Phone(tables);
+        phone.getSharedPreferences("settings",0).edit().putString("vin","SYNTHETICVIN").putLong("lastAutoStartAt",1L).commit();
+        CountDownLatch done=new CountDownLatch(1);
+        AppRuntime.execute(phone,List.of("LOCKDOOR"),"Fixture walk away",false,true,()->{ AppRuntime.walkAwayRan(phone); done.countDown(); });
+        check(done.await(60,TimeUnit.SECONDS),"the walk-away action finishes");
+        check(AppRuntime.history(phone).get(0).outcome.equals(refused?History.FAIL:History.OK),"the walk-away Lock ends as the fixture answers");
+        return AppRuntime.prefs(phone).contains("lastAutoStartAt");
     }
 
     static final class Run {
@@ -181,6 +198,7 @@ public final class ArrivalFlowTest {
                 trace.add("unlock pending");
                 return new JSONObject().put("res",1).put("requestSerial","fixture-unlock");
             }
+            if(type.equals("LOCKDOOR")) return new JSONObject().put("res",refuseLock?3:2);
             if(type.equals("OPENAIR")) trace.add("A/C start sent");
             else if(type.equals("VENTILATIONHEATING")) trace.add("seat heat sent");
             else throw new AssertionError("unexpected command "+type);

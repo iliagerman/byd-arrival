@@ -270,6 +270,14 @@ final class AppRuntime {
             }
         });
     }
+    /**
+     * Runs after the walk-away action. Confirmed, that stay is over, so coming back is a new arrival and doesn't wait
+     * out the minimum minutes between automatic starts (seen 1 Dec: back at the locked car after 4½ minutes, the start
+     * waited for the fifth, with you already inside). A failed or unsent action leaves the wait in place.
+     */
+    static void walkAwayRan(Context c) {
+        if(prefs(c).getString("lastResult","").equals("ok")) prefs(c).edit().remove("lastAutoStartAt").apply();
+    }
     /** Adds an entry at the top of Recent actions. Synchronized: actions and the monitor record from different threads. */
     static synchronized void record(Context c,String trigger,List<String> actions,String outcome,String result) {
         List<History.Entry> entries=History.add(history(c),
@@ -327,6 +335,8 @@ final class AppRuntime {
         status(c,"Reading the car's temperature…");
         JSONObject climate=client.climate(vin);
         int cabin=climate.optInt("tempInCar",NO_READING);
+        // Both as BYD sends them, to compare with what the car's screen shows when a chosen range looks wrong.
+        log(c,"before start: tempInCar "+cabin+", tempOutCar "+climate.optInt("tempOutCar",NO_READING));
         ClimatePlan plan=climatePlan(c);
         String source; ClimatePlan.Level level;
         if(cabin!=NO_READING) { source="cabin "+cabin+" °C"; level=plan.choose(cabin); }
