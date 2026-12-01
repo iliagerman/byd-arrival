@@ -243,7 +243,7 @@ public final class MonitorService extends Service {
         // A reading delivered more than 30 s late can't start or arm anything. It's shown with its own time, so it looks stale.
         ProximityGate.Event event=late?ProximityGate.Event.NONE
             :proximity.observe(metres,fix.getAccuracy(),cooldownPassed() && !onTrustedWifi() && !moving
-                && !verifying && SystemClock.elapsedRealtime()>=verifyRetryAt);
+                && !AppRuntime.BUSY.get() && !verifying && SystemClock.elapsedRealtime()>=verifyRetryAt);
         AppRuntime.log(this,fix.getProvider()+" "+Math.round(metres)+" m ±"+Math.round(fix.getAccuracy())+" m, "+age/1000+" s old"
             +(reportedFast?", "+Math.round(fix.getSpeed()*3.6)+" km/h":moving?", moving (by position)":"")+(event==ProximityGate.Event.NONE?"":", "+event));
         // Following the car, the distance to its last checked spot means nothing: you're in it.
@@ -679,11 +679,13 @@ public final class MonitorService extends Service {
         if(beaconGate.armed() && now-lastBeaconLog>=10_000) { lastBeaconLog=now; AppRuntime.log(this,"beacon "+beacon.label+" "+rssi+" dBm (armed)"); }
         // Not held back while BYD confirms a GPS arrival: when the car is asleep that takes up to a minute (seen 26 Nov:
         // at the car, beacon at full strength, nothing for 38 s, then the unlock hit a car busy with those requests).
-        boolean mayStart=cooldownPassed() && !onTrustedWifi() && SystemClock.elapsedRealtime()-lastFastAt>=15000;
+        // While another action runs a start would be dropped and the trigger used up, so it waits, still armed.
+        boolean mayStart=cooldownPassed() && !onTrustedWifi() && SystemClock.elapsedRealtime()-lastFastAt>=15000
+            && !AppRuntime.BUSY.get();
         if(!beaconGate.observe(SystemClock.elapsedRealtime()-started,rssi-beacon.threshold,mayStart)) {
-            // Why a start is late: each strong sighting toward the three, so resets (weak, or over 10 s apart) show.
+            // Why a start is late: each strong sighting toward the three, so ones over 10 s apart show.
             int strong=beaconGate.samples();
-            if(strong>0 && strong<=3) AppRuntime.log(this,"beacon "+beacon.label+" "+rssi+" dBm: strong "+strong+" of 3"+(mayStart?"":", start held back"));
+            if(rssi>=beacon.threshold && strong>0 && strong<=3) AppRuntime.log(this,"beacon "+beacon.label+" "+rssi+" dBm: strong "+strong+" of 3"+(mayStart?"":", start held back"));
             return;
         }
         saveBeaconArmed();
