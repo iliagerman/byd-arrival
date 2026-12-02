@@ -25,6 +25,9 @@ public final class ArrivalFlowTest {
     static int firstGear, laterGear, firstAgeSeconds, liveReads;
     static long unlockSentAt, firstReportAt;
     static boolean refuseLock;
+    /** What the fixture car reports as cabin and outside temperature; the controlParamsMap of each command sent. */
+    static int cabinTemp=27, outsideTemp=25;
+    static final List<String> params=new ArrayList<>();
 
     static void check(boolean ok,String text) { checks++; if(!ok) throw new AssertionError(text+"\n"+String.join("\n",trace)); }
 
@@ -60,6 +63,18 @@ public final class ArrivalFlowTest {
         check(firstReportAt<unlockSentAt && liveReads==1,"the cached report predates the unlock and is the only one read");
         check(missedOff.sent("A/C start")==0 && missedOff.sent("seat heat")==0,"v68 skips Start although the car is off");
 
+        // 22 °C in the cabin but 15 °C outside (2 Dec report): heat, not cool. Fixture only, nothing reaches a real car.
+        cabinTemp=22; outsideTemp=15;
+        Run cold=arrive(tables,"cabin 22 °C, outside 15 °C",1,1,0);
+        // Freezing: A/C 24 °C is scale 8 on a 17 °C range (24-16), manual fan 3; driver seat high (chair 1, heat 1).
+        String ac=params.stream().filter(line->line.startsWith("OPENAIR ")).findFirst().orElse("");
+        String seat=params.stream().filter(line->line.startsWith("VENTILATIONHEATING ")).findFirst().orElse("");
+        check(cold.result.contains("outside 15 °C (car) → Freezing: A/C 24 °C"),"the colder outside reading picks Freezing: "+cold.result);
+        check(cold.sent("A/C start")==1 && ac.contains("\"mainSettingTemp\":8"),"the A/C request is for 24 °C (scale 8): "+ac);
+        check(cold.sent("seat heat")==1 && seat.contains("\"chairType\":\"1\"") && seat.contains("\"mainHeat\":1"),"the driver seat is set to high: "+seat);
+        System.out.println("   A/C request: "+ac+"\n   Seat request: "+seat);
+        cabinTemp=27; outsideTemp=25;
+
         check(!waitsAfterWalkAway(tables,false),"a confirmed walk-away action ends the wait between automatic starts");
         check(waitsAfterWalkAway(tables,true),"a refused walk-away action leaves the wait in place");
 
@@ -87,7 +102,7 @@ public final class ArrivalFlowTest {
 
     /** The BYD report is first (gear, age), and any later poll would show laterGear, reported now. */
     static Run arrive(File tables,String name,int gear,int later,int ageSeconds) throws Exception {
-        trace.clear(); liveReads=0; firstGear=gear; laterGear=later; firstAgeSeconds=ageSeconds;
+        trace.clear(); params.clear(); liveReads=0; firstGear=gear; laterGear=later; firstAgeSeconds=ageSeconds;
         AppRuntime.clearSession();
         Phone phone=new Phone(tables);
         ClimatePlan plan=ClimatePlan.defaults();
@@ -105,7 +120,7 @@ public final class ArrivalFlowTest {
             if(line.contains("before A/C")) System.out.println("   app log: "+line.substring(15));
         System.out.println("   Recent actions: "+entry.outcome+" · "+entry.result);
         check(entry.outcome.equals(History.OK),"the arrival succeeds: "+entry.result);
-        check(!trace.contains("A/C start sent") || entry.result.contains("cabin 27 °C, outside 25 °C (car) → Warm"),"the colder outside reading picks the range: "+entry.result);
+        check(cabinTemp!=27 || !trace.contains("A/C start sent") || entry.result.contains("cabin 27 °C, outside 25 °C (car) → Warm"),"the colder outside reading picks the range: "+entry.result);
         int confirmed=trace.indexOf("unlock confirmed");
         int firstRead=0;
         while(firstRead<trace.size() && !trace.get(firstRead).startsWith("live data")) firstRead++;
@@ -177,7 +192,7 @@ public final class ArrivalFlowTest {
                 }
                 JSONObject inner=new JSONObject(Crypto.decrypt(outer.getString("encryData"),key));
                 if(endpoint.endsWith("verifyControlPassword")) return wrap(new JSONObject().put("code","0"));
-                if(endpoint.endsWith("/remoteControl")) return reply(key,command(inner.getString("commandType")));
+                if(endpoint.endsWith("/remoteControl")) return reply(key,command(inner.getString("commandType"),inner.optString("controlParamsMap")));
                 if(endpoint.endsWith("/remoteControlResult")) {
                     trace.add("unlock confirmed");
                     return reply(key,new JSONObject().put("res",2));
@@ -185,14 +200,15 @@ public final class ArrivalFlowTest {
                 if(endpoint.contains("vehicleRealTime")) return reply(key,liveData());
                 if(endpoint.endsWith("getStatusNow")) {
                     trace.add("climate read");
-                    return reply(key,new JSONObject().put("statusNow",new JSONObject().put("tempInCar",27).put("tempOutCar",25).put("vdeTempRangeMin",17)
+                    return reply(key,new JSONObject().put("statusNow",new JSONObject().put("tempInCar",cabinTemp).put("tempOutCar",outsideTemp).put("vdeTempRangeMin",17)
                         .put("mainSeatHeatState",1).put("copilotSeatHeatState",1).put("windPosition",5)
                         .put("mainSettingTempNew",17.0).put("airConditioningMode",2).put("status",1)));
                 }
                 throw new AssertionError("unexpected request "+endpoint);
             } catch(Exception error) { throw new IOException("Fixture failure",error); }
         }
-        private static JSONObject command(String type) {
+        private static JSONObject command(String type,String controlParams) {
+            params.add(type+" "+controlParams);
             if(type.equals("OPENDOOR")) {
                 unlockSentAt=System.currentTimeMillis()/1000;
                 trace.add("unlock sent");
