@@ -105,6 +105,7 @@ public final class ArrivalFlowTest {
             if(line.contains("before A/C")) System.out.println("   app log: "+line.substring(15));
         System.out.println("   Recent actions: "+entry.outcome+" · "+entry.result);
         check(entry.outcome.equals(History.OK),"the arrival succeeds: "+entry.result);
+        check(!trace.contains("A/C start sent") || entry.result.contains("cabin 27 °C, outside 25 °C (car) → Warm"),"the colder outside reading picks the range: "+entry.result);
         int confirmed=trace.indexOf("unlock confirmed");
         int firstRead=0;
         while(firstRead<trace.size() && !trace.get(firstRead).startsWith("live data")) firstRead++;
@@ -184,7 +185,7 @@ public final class ArrivalFlowTest {
                 if(endpoint.contains("vehicleRealTime")) return reply(key,liveData());
                 if(endpoint.endsWith("getStatusNow")) {
                     trace.add("climate read");
-                    return reply(key,new JSONObject().put("statusNow",new JSONObject().put("tempInCar",27).put("vdeTempRangeMin",17)
+                    return reply(key,new JSONObject().put("statusNow",new JSONObject().put("tempInCar",27).put("tempOutCar",25).put("vdeTempRangeMin",17)
                         .put("mainSeatHeatState",1).put("copilotSeatHeatState",1).put("windPosition",5)
                         .put("mainSettingTempNew",17.0).put("airConditioningMode",2).put("status",1)));
                 }

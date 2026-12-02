@@ -336,10 +336,17 @@ final class AppRuntime {
         JSONObject climate=client.climate(vin);
         int cabin=climate.optInt("tempInCar",NO_READING);
         // Both as BYD sends them, to compare with what the car's screen shows when a chosen range looks wrong.
-        log(c,"before start: tempInCar "+cabin+", tempOutCar "+climate.optInt("tempOutCar",NO_READING));
+        int carOutside=climate.optInt("tempOutCar",NO_READING);
+        log(c,"before start: tempInCar "+cabin+", tempOutCar "+carOutside);
         ClimatePlan plan=climatePlan(c);
         String source; ClimatePlan.Level level;
-        if(cabin!=NO_READING) { source="cabin "+cabin+" °C"; level=plan.choose(cabin); }
+        // The cabin reading can be stale and warmer than the real cabin (2 Dec: cabin 22 °C, outside 15 °C, the user saw 16 °C),
+        // which chose Mild and cooled a cold car. So the colder of cabin and the car's outside reading decides; 0 is the
+        // made-up outside value the sleeping car reports.
+        if(cabin!=NO_READING && carOutside!=NO_READING && carOutside!=0 && carOutside<cabin) {
+            source="cabin "+cabin+" °C, outside "+carOutside+" °C (car)"; level=plan.choose(carOutside);
+        }
+        else if(cabin!=NO_READING) { source="cabin "+cabin+" °C"; level=plan.choose(cabin); }
         else {
             Double outside=weatherAtCar(c,client,vin);
             if(outside!=null) { source="no cabin reading, outside "+Math.round(outside)+" °C (weather)"; level=plan.choose(outside); }

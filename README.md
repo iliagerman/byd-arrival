@@ -94,6 +94,8 @@ Shows the latest status, the auto-start state, a large **Start car** button, a t
 
 Start car reads the cabin temperature, picks the matching range and starts the A/C with that range's settings.
 
+- **Cabin vs outside:** the car's cabin reading can be stale and warmer than the real cabin. When the car also reports a real outside temperature (not 0, which a sleeping car makes up) and it is colder than the cabin reading, the outside temperature picks the range. Recent actions says for example `cabin 22 °C, outside 15 °C (car) → Freezing`.
+
 - **Car already on:** during auto-start, the app first reads the car's live data. If a report from the last minute says it's switched on (by you, or by an earlier remote start), the A/C and seats are left as they are and Recent actions says `car already on`. Without such a report it starts as usual. A button tap always applies your settings.
 
 - **No cabin reading:** the car has none while it's asleep, and then reports 0 °C outside, which isn't real. So the app asks a free weather service (Open-Meteo, no account) for the outside temperature at the car's last known position, rounded to about 1 km. If that fails too, it uses the Mild range. The result says which it used, for example `no cabin reading, outside 21 °C (weather) → Mild`.
