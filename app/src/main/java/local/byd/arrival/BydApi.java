@@ -53,9 +53,9 @@ public final class BydApi {
             "isAuto","1","mobileBrand","XIAOMI","mobileModel","POCO F1","networkType","wifi",
             "osType","15","osVersion","35","random",random(),"softType","0","timeStamp",now,"timeZone",timeZone);
         Map<String,String> signed=new LinkedHashMap<>(inner);
-        signed.putAll(fields("appName","pyBYD+0.1","countryCode",country,"functionType","pwdLogin",
+        signed.putAll(fields("countryCode",country,"functionType","pwdLogin",
             "identifier",username,"identifierType","0","language","en","reqTimestamp",now));
-        Map<String,String> outer=fields("appName","pyBYD+0.1","countryCode",country,
+        Map<String,String> outer=fields("countryCode",country,
             "encryData",Crypto.encrypt(json(inner),Crypto.md5(Crypto.md5(password))),"functionType","pwdLogin",
             "identifier",username,"identifierType","0","imeiMD5",device,"isAuto","1","language","en",
             "reqTimestamp",now,"sign",Crypto.sign(signed,Crypto.md5(password)),"signKey",password);

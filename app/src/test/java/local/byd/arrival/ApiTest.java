@@ -97,6 +97,12 @@ public final class ApiTest {
                     check(outer.getString("signKey").equals(PASS),"password in encrypted envelope only");
                     key=Crypto.md5(Crypto.md5(PASS)); logins++;
                     check(new JSONObject(Crypto.decrypt(outer.getString("encryData"),key)).getString("timeZone").equals("Australia/Sydney"),"login carries the phone's time zone");
+                    check(!outer.has("appName"),"BYD answers 1033 to a login that names pyBYD as its app (seen 22 Dec)");
+                    Map<String,String> signed=new LinkedHashMap<>();
+                    JSONObject login=new JSONObject(Crypto.decrypt(outer.getString("encryData"),key));
+                    for(String name:login.keySet()) signed.put(name,login.getString(name));
+                    for(String name:List.of("countryCode","functionType","identifier","identifierType","language","reqTimestamp")) signed.put(name,outer.getString(name));
+                    check(outer.getString("sign").equals(Crypto.sign(signed,Crypto.md5(PASS))),"the login signature covers exactly the fields sent");
                     payload=new JSONObject().put("token",new JSONObject().put("userId","fixture-user").put("encryToken","test-encryption-token").put("signToken","test-sign-token"));
                 } else {
                     // The same account signing in elsewhere ends this session: BYD answers 1005 and does nothing.
